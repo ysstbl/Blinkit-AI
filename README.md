@@ -248,6 +248,32 @@ npm run dev
 
 The Vite development server proxies `/api` to `http://127.0.0.1:8000`.
 
+## Quick API latency baseline
+
+Install the free `hey` CLI with Go, then make sure it is on your `PATH`:
+
+```bash
+go install github.com/rakyll/hey@latest
+export PATH="$(go env GOPATH)/bin:$PATH"
+```
+
+Start the backend using the local setup above. In a separate terminal, from the repository root, run:
+
+```bash
+bash backend/hey-baseline.sh
+```
+
+This sends 5 sequential POST requests with the prompt `Is paneer available?` to the local assistant endpoint. The script prints `hey`'s response-time distribution and status-code summary. To change the target or test size:
+
+```bash
+API_URL=https://YOUR_API_HOST/api/blinkit-assistant \
+HEY_REQUESTS=10 \
+HEY_CONCURRENCY=1 \
+bash backend/hey-baseline.sh
+```
+
+This measures end-to-end API latency, not database latency. The endpoint may call Gemini or Hugging Face, so keep request counts and concurrency low, especially against a deployed service. For meaningful comparisons, repeat with the same target, prompt, request count, and concurrency.
+
 ## API contract
 
 ### `POST /api/blinkit-assistant`

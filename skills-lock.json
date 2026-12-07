@@ -1,47 +1,48 @@
 {
-  "version": 1,
   "skills": {
     "create-readme": {
-      "source": "github/awesome-copilot",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/create-readme/SKILL.md",
-      "computedHash": "d0ece1b2164ce1376e4ab6e98d6ac079df3a2a94f5f02224362b6a1ce2516ae9"
+      "source": "github/awesome-copilot",
+      "sourceType": "github"
     },
     "grill-me": {
-      "source": "mattpocock/skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/productivity/grill-me/SKILL.md",
-      "computedHash": "9cdbb4b8f7a3aeaef82e6230c9e823500d4a8a1214c726cf342cf9829d34fc7d"
+      "source": "mattpocock/skills",
+      "sourceType": "github"
     },
     "improve-codebase-architecture": {
-      "source": "mattpocock/skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/engineering/improve-codebase-architecture/SKILL.md",
-      "computedHash": "ac2c94885f34ff8492dc12aa4543182f661f32ea1722b8d6b6c2c7045af33ae3"
+      "source": "mattpocock/skills",
+      "sourceType": "github"
     },
     "interview-me": {
-      "source": "addyosmani/agent-skills",
-      "sourceType": "github",
+      "commit": "57d90c8b288b6d87787e6451f24af6e095ef4488",
+      "computedHash": "68615337944c1d56cd9db6b934e247ff1d67600dd9db3d41cc9bf7236b9d986c",
       "skillPath": "skills/interview-me/SKILL.md",
-      "computedHash": "4229002dd862e6e037c8a01c3e31d9af097465c58b2c3611912edb2af005f303"
+      "source": "addyosmani/agent-skills",
+      "sourceType": "github"
     },
     "performance-optimization": {
-      "source": "addyosmani/agent-skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/performance-optimization/SKILL.md",
-      "computedHash": "f0a8e3bdb9b7d199434c2a5dd7cbb7d3cf69d802029cde1ef5daa07bffa27efc"
+      "source": "addyosmani/agent-skills",
+      "sourceType": "github"
     },
     "understand": {
-      "source": "egonex-ai/understand-anything",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "understand-anything-plugin/skills/understand/SKILL.md",
-      "computedHash": "4574b334093ba291f54f6e395f05f990596859cc6274b5cb2404abcc90af2977"
+      "source": "egonex-ai/understand-anything",
+      "sourceType": "github"
     },
     "understand-dashboard": {
-      "source": "egonex-ai/understand-anything",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "understand-anything-plugin/skills/understand-dashboard/SKILL.md",
-      "computedHash": "5e3ac7994d20f16f8232164dbec7998b62073a5547fcfc0b0baba82cb48bed0a"
+      "source": "egonex-ai/understand-anything",
+      "sourceType": "github"
     }
-  }
+  },
+  "version": 2
 }
