@@ -1,0 +1,4 @@
+CREATE EXTENSION IF NOT EXISTS vector;
+
+ALTER TABLE grocery_catalog
+    ADD COLUMN IF NOT EXISTS embedding_qwen VECTOR(1024);

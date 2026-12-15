@@ -16,8 +16,8 @@ The assistant extracts the ingredients, normalizes grocery terminology, matches 
 
 This project demonstrates an end-to-end AI retrieval workflow rather than a chatbot connected directly to a database:
 
-- Gemini performs structured intent classification and recipe extraction.
-- Hugging Face `all-MiniLM-L6-v2` creates query embeddings.
+- Gemini performs structured intent classification, recipe extraction, and chat.
+- Cloudflare Workers AI's Qwen model creates catalog query and product embeddings.
 - PostgreSQL with pgvector retrieves semantic candidates.
 - A domain-specific lexical reranker reduces incorrect matches such as processed products returned for raw ingredients.
 - Typed responses preserve price, pack size, availability, and substitution context.
@@ -69,7 +69,7 @@ In the implementation, that pipeline maps to:
 1. **Prompt** — The React UI sends `{ "prompt": "..." }` to `POST /api/blinkit-assistant`.
 2. **Intent classification** — `intent_service.py` asks Gemini to classify the request as chat, inventory, recipe extraction, or catalog query.
 3. **Service selection** — `assistant_service.py` dispatches to the appropriate catalog, checklist, recipe, or chat path.
-4. **External model/database calls** — The selected service uses Gemini, Hugging Face embeddings, and/or PostgreSQL with pgvector.
+4. **External model/database calls** — The selected service uses Gemini, Cloudflare Qwen embeddings, and/or PostgreSQL with pgvector.
 5. **Typed response** — Pydantic-backed structures return either a chat message or a checklist containing matched SKUs, prices, pack sizes, stock state, and substitutions.
 6. **Checklist review** — The frontend displays the proposed items and lets the user select or unselect them.
 7. **Cart confirmation** — Only the user's selected items are converted into cart products and added to the browser-memory cart.
@@ -100,7 +100,7 @@ flowchart LR
     Assistant --> Checklist[Checklist service]
     Recipe --> Catalog[Catalog service]
     Checklist --> Catalog
-    Catalog --> Embeddings[Hugging Face embeddings]
+    Catalog --> Embeddings[Cloudflare Qwen embeddings]
     Catalog --> Repository[Catalog repository]
     Repository --> DB[(PostgreSQL + pgvector)]
     DB --> Rerank[Lexical relevance reranker]
@@ -122,7 +122,7 @@ backend/app/services/
   checklist creation, and request orchestration
 
 backend/app/clients/
-  Gemini, Hugging Face, and PostgreSQL integrations
+  Gemini, Cloudflare Qwen, and PostgreSQL integrations
 
 backend/app/repositories/
   SQL queries for catalog retrieval and price queries
@@ -138,8 +138,8 @@ The route layer remains intentionally thin. Services contain business behavior, 
 The catalog search pipeline:
 
 1. Prefixes the user query with `Product:`.
-2. Generates a query vector with `all-MiniLM-L6-v2`.
-3. Retrieves the top 100 candidates using pgvector distance.
+2. Generates a 1024-dimensional query vector with Cloudflare's `@cf/qwen/qwen3-embedding-0.6b`.
+3. Retrieves the top 100 candidates using pgvector distance against `embedding_qwen`.
 4. Optionally filters obvious non-food candidates for recipe requests.
 5. Reranks candidates using:
    - Token overlap
@@ -163,6 +163,7 @@ The assistant is designed to fail explicitly instead of presenting uncertain res
 - If every candidate is unavailable, the response says so.
 - If no catalog match exists, the assistant does not create a fake product.
 - Malformed Gemini JSON produces an explicit server error.
+- Cloudflare Qwen embedding failures are logged and fall back to PostgreSQL text search.
 - General chat responses are instructed not to claim catalog searches or cart changes.
 
 These boundaries keep language-model output separate from inventory and cart decisions.
@@ -172,6 +173,8 @@ These boundaries keep language-model output separate from inventory and cart dec
 ### Why Gemini is not used for catalog retrieval
 
 Gemini is used for language understanding: intent classification, ingredient extraction, and normalization. Product selection comes from the catalog and its embeddings, so results can include concrete SKU, price, pack size, and availability data.
+
+The checked-in baseline used Hugging Face MiniLM vectors in a generic `embedding` column rather than Gemini embeddings. The Qwen migration follows the actual runtime and schema, leaves the legacy column unchanged, and keeps Gemini generation features intact.
 
 ### Why vector search is combined with lexical reranking
 
@@ -193,7 +196,7 @@ Prerequisites:
 - Node.js 20.19+ or 22.12+
 - PostgreSQL with the pgvector extension
 - Gemini API key
-- Hugging Face token for runtime embeddings
+- Cloudflare Workers AI credentials for runtime embeddings
 
 Create the catalog table in a disposable development database:
 
@@ -209,21 +212,24 @@ CREATE TABLE grocery_catalog (
     in_stock BOOLEAN,
     stock_qty INTEGER,
     dark_store_id VARCHAR(50),
-    embedding VECTOR(384)
+    embedding VECTOR(384),
+    embedding_qwen VECTOR(1024)
 );
 ```
+
+For an existing table, apply [`backend/migrations/001_add_embedding_qwen.sql`](backend/migrations/001_add_embedding_qwen.sql) to add the new Qwen column. It does not modify or reinterpret the existing `embedding` or `embedding_gemini` columns.
 
 Create `backend/.env` with your own credentials:
 
 ```dotenv
 DATABASE_URL=postgresql://USER:PASSWORD@HOST:5432/DATABASE
 GEMINI_API_KEY=your-gemini-api-key
-HF_TOKEN=your-hugging-face-token
-HF_EMBEDDING_MODEL=sentence-transformers/all-MiniLM-L6-v2
+CLOUDFLARE_ACCOUNT_ID=your-cloudflare-account-id
+CLOUDFLARE_API_TOKEN=your-cloudflare-api-token
 ALLOWED_ORIGINS=http://localhost:5173
 ```
 
-The seeder downloads the BigBasket dataset through `kagglehub`, generates local MiniLM embeddings, assigns sample availability, and replaces the contents of `grocery_catalog`. Use only a disposable development database.
+The development seeder downloads the BigBasket dataset through `kagglehub`, generates Qwen embeddings, assigns sample availability, and **truncates and replaces** `grocery_catalog`. Use it only with a disposable development database; never run it against production.
 
 ## Run locally
 
@@ -272,7 +278,7 @@ HEY_CONCURRENCY=1 \
 bash backend/hey-baseline.sh
 ```
 
-This measures end-to-end API latency, not database latency. The endpoint may call Gemini or Hugging Face, so keep request counts and concurrency low, especially against a deployed service. For meaningful comparisons, repeat with the same target, prompt, request count, and concurrency.
+This measures end-to-end API latency, not database latency. The endpoint may call Gemini or Cloudflare Workers AI, so keep request counts and concurrency low, especially against a deployed service. For meaningful comparisons, repeat with the same target, prompt, request count, and concurrency.
 
 ## API contract
 
@@ -329,7 +335,7 @@ The catalog is fixed for this portfolio project, so catalog-derived computations
 Use versioned keys such as:
 
 ```text
-embedding:v1:all-MiniLM-L6-v2:paneer
+embedding:v1:@cf/qwen/qwen3-embedding-0.6b:paneer
 catalog-search:v1:paneer
 recipe:v1:butter-chicken
 ```
@@ -364,6 +370,8 @@ Backend:
 ```bash
 python -m compileall -q backend
 python -c "import sys; sys.path.insert(0, 'backend'); import main; print(main.app.title)"
+cd backend
+python -m unittest discover -s tests -v
 ```
 
 Frontend:
@@ -382,16 +390,24 @@ For a reproduced deployment, configure:
 
 - `DATABASE_URL`
 - `GEMINI_API_KEY`
-- `HF_TOKEN`
+- `CLOUDFLARE_ACCOUNT_ID`
+- `CLOUDFLARE_API_TOKEN`
 - `ALLOWED_ORIGINS`
 - `VITE_API_URL`
 
-The database must already contain the pgvector extension and `grocery_catalog` table. Review the seeding process before using it against any persistent database because it truncates the catalog.
+### Qwen embedding rollout order
+
+The serving backend switches directly to Qwen; there is no runtime provider switch. Keep the existing serving release active until the new vectors are ready:
+
+1. Configure the Cloudflare credentials for a one-off job using the new application revision.
+2. Apply [`backend/migrations/001_add_embedding_qwen.sql`](backend/migrations/001_add_embedding_qwen.sql) to the target database. Do not modify the existing embedding column.
+3. Run `python backend/reindex_qwen_embeddings.py --batch-size 128` as a one-off job while the existing serving release continues handling searches. It selects only rows with `embedding_qwen IS NULL` and commits each database batch.
+4. Confirm the command reports `missing=0` and `invalid_dimensions=0`. Re-run it if needed; it resumes from NULL rows.
+5. Only then deploy the serving release that uses Qwen queries and `embedding_qwen`.
+
+Do not run the migration or reindex against a live database without explicit authorization. The development seeder is destructive and is not part of this rollout. New catalog initialization and seed paths generate Qwen vectors directly. Gemini remains responsible for intent classification, recipe extraction, and chat.
 
 ## Known limitations and roadmap
-
-> [!WARNING]
-> `backend/initialize_catalog.py` contains a hard-coded database connection URL. Do not run it. If that credential is active, rotate it and move the connection settings to environment variables.
 
 Current limitations:
 
@@ -423,7 +439,8 @@ backend/
 │   ├── clients/
 │   │   ├── embeddings_client.py
 │   │   ├── gemini_client.py
-│   │   └── postgres_client.py
+│   │   ├── postgres_client.py
+│   │   └── qwen_embeddings_client.py
 │   ├── core/config.py
 │   ├── models/schemas.py
 │   ├── repositories/catalog_repository.py
@@ -433,6 +450,9 @@ backend/
 │       ├── checklist_service.py
 │       ├── intent_service.py
 │       └── recipe_service.py
+├── migrations/
+│   └── 001_add_embedding_qwen.sql
+├── reindex_qwen_embeddings.py
 ├── seed_catalog.py
 └── initialize_catalog.py
 

@@ -1,8 +1,18 @@
+import logging
 import re
 
-from app.clients.embeddings_client import create_embedding
+from app.clients.qwen_embeddings_client import (
+    EmbeddingProviderError,
+    create_query_embeddings,
+)
 from app.models.schemas import MatchedSKU
-from app.repositories.catalog_repository import find_price_extreme, search_by_embedding
+from app.repositories.catalog_repository import (
+    find_price_extreme,
+    search_by_qwen_embedding,
+    search_by_text,
+)
+
+logger = logging.getLogger(__name__)
 
 NON_FOOD_FLAGS = {
     "bleach", "bathroom", "cleaner", "cleaning", "disinfectant", "dishwash",
@@ -58,8 +68,14 @@ def _calculate_relevance(row, query_terms: set[str], normalized_query: str) -> f
 
 
 def search_catalog(ingredient_name: str, recipe_context: bool = False) -> list[MatchedSKU]:
-    vector = create_embedding(f"Product: {ingredient_name}")
-    results = search_by_embedding(vector)
+    try:
+        vector = create_query_embeddings([f"Product: {ingredient_name}"])[0]
+        results = search_by_qwen_embedding(vector)
+    except EmbeddingProviderError:
+        logger.exception(
+            "Cloudflare Qwen embedding failed; falling back to PostgreSQL text search."
+        )
+        results = search_by_text(ingredient_name)
     query_terms = set(ingredient_name.lower().split())
     normalized_query = re.sub(r"[^a-z0-9 ]", " ", ingredient_name.lower())
 

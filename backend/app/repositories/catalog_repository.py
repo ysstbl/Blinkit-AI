@@ -1,15 +1,40 @@
 from app.clients.postgres_client import fetch_all, fetch_one
 
 
-def search_by_embedding(vector: list[float], limit: int = 100):
+def search_by_qwen_embedding(vector: list[float], limit: int = 100):
     return fetch_all(
         """
         SELECT sku_id, name, price, in_stock, pack_size, category
         FROM grocery_catalog
-        ORDER BY embedding <=> %s::vector
+        WHERE embedding_qwen IS NOT NULL
+        ORDER BY embedding_qwen <=> %s::vector
         LIMIT %s;
         """,
-        (vector, limit),
+        (str(vector), limit),
+    )
+
+
+def search_by_text(query: str, limit: int = 100):
+    terms = query.split()
+    if not terms:
+        return []
+
+    conditions = " OR ".join(
+        ["(name ILIKE %s OR category ILIKE %s)" for _ in terms]
+    )
+    parameters = []
+    for term in terms:
+        wildcard = f"%{term}%"
+        parameters.extend([wildcard, wildcard])
+    parameters.append(limit)
+    return fetch_all(
+        f"""
+        SELECT sku_id, name, price, in_stock, pack_size, category
+        FROM grocery_catalog
+        WHERE {conditions}
+        LIMIT %s;
+        """,
+        parameters,
     )
 
 
