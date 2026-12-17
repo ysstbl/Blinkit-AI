@@ -174,7 +174,7 @@ These boundaries keep language-model output separate from inventory and cart dec
 
 Gemini is used for language understanding: intent classification, ingredient extraction, and normalization. Product selection comes from the catalog and its embeddings, so results can include concrete SKU, price, pack size, and availability data.
 
-The checked-in baseline used Hugging Face MiniLM vectors in a generic `embedding` column rather than Gemini embeddings. The Qwen migration follows the actual runtime and schema, leaves the legacy column unchanged, and keeps Gemini generation features intact.
+The catalog uses Cloudflare Qwen vectors in `embedding_qwen`. The migration leaves the legacy `embedding` column unchanged and keeps Gemini responsible for language understanding features.
 
 ### Why vector search is combined with lexical reranking
 
@@ -403,7 +403,8 @@ The serving backend switches directly to Qwen; there is no runtime provider swit
 2. Apply [`backend/migrations/001_add_embedding_qwen.sql`](backend/migrations/001_add_embedding_qwen.sql) to the target database. Do not modify the existing embedding column.
 3. Run `python backend/reindex_qwen_embeddings.py --batch-size 128` as a one-off job while the existing serving release continues handling searches. It selects only rows with `embedding_qwen IS NULL` and commits each database batch.
 4. Confirm the command reports `missing=0` and `invalid_dimensions=0`. Re-run it if needed; it resumes from NULL rows.
-5. Only then deploy the serving release that uses Qwen queries and `embedding_qwen`.
+5. Apply [`backend/migrations/002_add_catalog_hnsw_index.sql`](backend/migrations/002_add_catalog_hnsw_index.sql) after the vectors are complete. The HNSW index is for query acceleration and is not a substitute for vector reindexing.
+6. Only then deploy the serving release that uses Qwen queries and `embedding_qwen`.
 
 Do not run the migration or reindex against a live database without explicit authorization. The development seeder is destructive and is not part of this rollout. New catalog initialization and seed paths generate Qwen vectors directly. Gemini remains responsible for intent classification, recipe extraction, and chat.
 
@@ -423,7 +424,7 @@ Next improvements:
 1. Add a deterministic demo mode so the UI remains demonstrable without external API availability.
 2. Add labeled retrieval and substitution tests.
 3. Add versioned caching for fixed catalog-derived data.
-4. Benchmark and add an HNSW or IVFFlat pgvector index.
+4. Apply the HNSW index migration and benchmark query plans at production catalog sizes.
 5. Add connection pooling and persistent carts.
 6. Record a short walkthrough showing recipe extraction, matching, substitution, and confirmation.
 
@@ -437,7 +438,6 @@ backend/
 │   │   ├── assistant.py
 │   │   └── health.py
 │   ├── clients/
-│   │   ├── embeddings_client.py
 │   │   ├── gemini_client.py
 │   │   ├── postgres_client.py
 │   │   └── qwen_embeddings_client.py

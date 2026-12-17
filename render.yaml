@@ -10,14 +10,12 @@ services:
         sync: false
       - key: GEMINI_API_KEY
         sync: false
-      - key: HF_TOKEN
+      - key: CLOUDFLARE_ACCOUNT_ID
         sync: false
-      - key: HF_EMBEDDING_MODEL
-        value: sentence-transformers/all-MiniLM-L6-v2
+      - key: CLOUDFLARE_API_TOKEN
+        sync: false
       - key: ALLOWED_ORIGINS
         value: https://your-frontend-domain.example
-      - key: HF_HOME
-        value: /tmp/huggingface
 
   - type: web
     name: blinkit-ai-ui
